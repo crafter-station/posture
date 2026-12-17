@@ -13,11 +13,14 @@ let usage = """
   posture bar                 open the menu bar app
 
 options
-  --threshold <deg>   tilt that counts as slouching (default 15)
-  --grace <sec>       how long before a nudge (default 30)
-  --repeat <sec>      how often a nudge repeats while slouching, 0 = once (default 90)
-  --quiet             notifications without sound
-  --json              machine-readable output (JSONL for watch)
+  --threshold <deg>         tilt that counts as slouching (default 15)
+  --grace <sec>             how long before a nudge (default 30)
+  --repeat <sec>            how often a nudge repeats while slouching, 0 = once (default 90)
+  --nudge-sound <name>      sound when you slouch (default Glass)
+  --recover-sound <name>    sound when you sit back up (default Submarine)
+                            one of: \(Sounds.system.joined(separator: ", ")) or none
+  --quiet                   notifications without sound
+  --json                    machine-readable output (JSONL for watch)
 """
 
 struct Arguments {
@@ -25,7 +28,7 @@ struct Arguments {
     var flags: Set<String> = []
     var values: [String: String] = [:]
 
-    private static let valueOptions: Set<String> = ["threshold", "grace", "repeat", "days"]
+    private static let valueOptions: Set<String> = ["threshold", "grace", "repeat", "days", "nudge-sound", "recover-sound"]
 
     init(_ raw: [String]) {
         var iterator = raw.makeIterator()
@@ -57,6 +60,12 @@ struct Arguments {
         }
         return seconds
     }
+
+    func sound(_ name: String) -> String? {
+        guard let raw = values[name] else { return nil }
+        guard let sound = Sounds.match(raw) else { fail(UnknownSound(name: raw)) }
+        return sound
+    }
 }
 
 Responsibility.disclaimTerminal()
@@ -64,6 +73,8 @@ Responsibility.disclaimTerminal()
 let args = Arguments(Array(CommandLine.arguments.dropFirst()))
 let json = args.flags.contains("json")
 let repeatEvery = args.repeatEvery()
+let nudgeSound = args.sound("nudge-sound")
+let recoverSound = args.sound("recover-sound")
 
 MainActor.assumeIsolated {
     if args.flags.contains("help") || args.command == "help" {
@@ -79,7 +90,9 @@ MainActor.assumeIsolated {
             grace: args.number("grace") ?? settings.grace,
             repeatEvery: repeatEvery ?? settings.repeatEvery,
             json: json,
-            quiet: args.flags.contains("quiet")
+            quiet: args.flags.contains("quiet"),
+            nudgeSound: nudgeSound ?? settings.nudgeSound,
+            recoverSound: recoverSound ?? settings.recoverSound
         )
         if let baseline = settings.baseline {
             Watch(baseline: baseline, options: options).start()
@@ -99,7 +112,7 @@ MainActor.assumeIsolated {
     case "doctor":
         Doctor.run(json: json)
     case "config":
-        Commands.config(threshold: args.number("threshold"), grace: args.number("grace"), repeatEvery: repeatEvery, json: json)
+        Commands.config(threshold: args.number("threshold"), grace: args.number("grace"), repeatEvery: repeatEvery, nudgeSound: nudgeSound, recoverSound: recoverSound, json: json)
     case let other?:
         FileHandle.standardError.write(Data("Unknown command \(other)\n\n\(usage)\n".utf8))
         exit(2)

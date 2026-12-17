@@ -23,6 +23,8 @@ public struct Settings: Codable, Sendable {
     public var repeatEvery = RepeatInterval.standard
     public var sound = true
     public var showAngle = false
+    public var nudgeSound = Sounds.nudge
+    public var recoverSound = Sounds.recover
     public var axes: Axes?
     public var mobility: Mobility?
 
@@ -36,8 +38,36 @@ public struct Settings: Codable, Sendable {
         repeatEvery = try c.decodeIfPresent(Double.self, forKey: .repeatEvery).map(RepeatInterval.normalize) ?? repeatEvery
         sound = try c.decodeIfPresent(Bool.self, forKey: .sound) ?? sound
         showAngle = try c.decodeIfPresent(Bool.self, forKey: .showAngle) ?? showAngle
+        nudgeSound = try c.decodeIfPresent(String.self, forKey: .nudgeSound).map { Sounds.canonical($0, fallback: Sounds.nudge) } ?? nudgeSound
+        recoverSound = try c.decodeIfPresent(String.self, forKey: .recoverSound).map { Sounds.canonical($0, fallback: Sounds.recover) } ?? recoverSound
         axes = try c.decodeIfPresent(Axes.self, forKey: .axes)
         mobility = try c.decodeIfPresent(Mobility.self, forKey: .mobility)
+    }
+}
+
+public enum Sounds {
+    public static let system = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"]
+    public static let off = "none"
+    public static let nudge = "Glass"
+    public static let recover = "Submarine"
+
+    public static func match(_ name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.caseInsensitiveCompare(off) == .orderedSame { return off }
+        return system.first { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
+    }
+
+    /// Settings written by the first cut of sound selection stored `""` for
+    /// muted, so an empty name has to stay muted instead of falling back to
+    /// the default sound. Anything else unrecognised gets the default.
+    public static func canonical(_ name: String, fallback: String) -> String {
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return off }
+        return match(name) ?? fallback
+    }
+
+    public static func playing(_ name: String) -> String? {
+        guard let name = match(name), name != off else { return nil }
+        return name
     }
 }
 
@@ -99,6 +129,8 @@ public enum Store {
     public static func save(_ settings: Settings) {
         var settings = settings
         settings.repeatEvery = RepeatInterval.normalize(settings.repeatEvery)
+        settings.nudgeSound = Sounds.canonical(settings.nudgeSound, fallback: Sounds.nudge)
+        settings.recoverSound = Sounds.canonical(settings.recoverSound, fallback: Sounds.recover)
         write(settings, to: settingsURL)
     }
 
