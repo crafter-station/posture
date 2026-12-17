@@ -1,9 +1,26 @@
 import Foundation
 
+public enum RepeatInterval {
+    public static let once = 0.0
+    public static let range: ClosedRange<Double> = 15...3600
+    public static let standard = 90.0
+
+    /// Zero means once per slouch. Anything else has to clear the minimum, so a
+    /// saved `1` can't repeat a nudge on every sensor sample.
+    public static func valid(_ seconds: Double) -> Bool {
+        seconds.isFinite && (seconds == once || range.contains(seconds))
+    }
+
+    public static func normalize(_ seconds: Double) -> Double {
+        valid(seconds) ? seconds : standard
+    }
+}
+
 public struct Settings: Codable, Sendable {
     public var baseline: Tilt?
     public var threshold = 15.0
     public var grace = 30.0
+    public var repeatEvery = RepeatInterval.standard
     public var sound = true
     public var showAngle = false
     public var axes: Axes?
@@ -16,6 +33,7 @@ public struct Settings: Codable, Sendable {
         baseline = try c.decodeIfPresent(Tilt.self, forKey: .baseline)
         threshold = try c.decodeIfPresent(Double.self, forKey: .threshold) ?? threshold
         grace = try c.decodeIfPresent(Double.self, forKey: .grace) ?? grace
+        repeatEvery = try c.decodeIfPresent(Double.self, forKey: .repeatEvery).map(RepeatInterval.normalize) ?? repeatEvery
         sound = try c.decodeIfPresent(Bool.self, forKey: .sound) ?? sound
         showAngle = try c.decodeIfPresent(Bool.self, forKey: .showAngle) ?? showAngle
         axes = try c.decodeIfPresent(Axes.self, forKey: .axes)
@@ -79,6 +97,8 @@ public enum Store {
     }
 
     public static func save(_ settings: Settings) {
+        var settings = settings
+        settings.repeatEvery = RepeatInterval.normalize(settings.repeatEvery)
         write(settings, to: settingsURL)
     }
 

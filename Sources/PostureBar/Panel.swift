@@ -107,6 +107,7 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 12) {
             LabeledSlider(title: "Slouch at", value: "\(Int(monitor.settings.threshold))°", amount: binding(\.threshold), range: 8...30, step: 1)
             LabeledSlider(title: "Nudge after", value: Duration.text(monitor.settings.grace), amount: binding(\.grace), range: 10...120, step: 5)
+            RepeatPicker(selection: binding(\.repeatEvery))
             Toggle("Sound", isOn: binding(\.sound))
             Toggle("Angle in menu bar", isOn: binding(\.showAngle))
             Toggle("Open at login", isOn: Binding(get: { monitor.opensAtLogin }, set: { monitor.setOpensAtLogin($0) }))
@@ -192,6 +193,30 @@ private struct Section<Content: View>: View {
             }
             content
         }
+    }
+}
+
+/// Quick choices inside `RepeatInterval`'s range. A value set from the CLI that
+/// isn't one of them is shown as-is rather than clamped to the nearest preset.
+private struct RepeatPicker: View {
+    @Binding var selection: Double
+
+    private static let presets: [Double] = [
+        RepeatInterval.once, 15, 30, 45, 60, 90, 120, 180, 300, 600, 1800, 3600,
+    ]
+
+    var body: some View {
+        Picker("Remind every", selection: $selection) {
+            ForEach(options, id: \.self) { seconds in
+                Text(seconds == RepeatInterval.once ? "Once" : Duration.text(seconds)).tag(seconds)
+            }
+        }
+    }
+
+    private var options: [Double] {
+        RepeatInterval.valid(selection) && !Self.presets.contains(selection)
+            ? (Self.presets + [selection]).sorted()
+            : Self.presets
     }
 }
 
